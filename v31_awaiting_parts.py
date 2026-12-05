@@ -81,7 +81,8 @@ def observe_wo_details(conn, content):
     now = datetime.now(TZ).isoformat()
     pending = 0
     for record in newest.values():
-        wo, asset, status = (record["wo_number"], record["asset"], record["status"])
+        wo, asset, status, updated = (record["wo_number"], record["asset"],
+                                      record["status"], record["updated"])
         old = conn.execute("""SELECT asset,is_pending,cetaris_status,
                                  source_updated_at FROM awaiting_parts_state
                               WHERE wo_number=?""", (wo,)).fetchone()

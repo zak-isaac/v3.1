@@ -151,3 +151,31 @@ def test_stale_cetaris_export_cannot_restore_completed_parts_pending_wo(
     # Accidentally uploading an older file again must not resurrect the WO.
     assert upload_with_asset_alias(client,items=[initial]).status_code==200
     assert client.get("/api/assets/status").json()["awaiting_parts"]==[]
+
+
+def test_unrelated_row_scanned_later_in_same_file_cannot_block_a_closure(
+    client, monkeypatch
+):
+    """Regression test: observe_wo_details() used to leak a single shared
+    'updated' timestamp (left over from whichever row was scanned LAST in
+    the raw grid) into every WO's regression check, instead of each WO
+    using its own timestamp. A real nightly export has thousands of rows,
+    so an unrelated/older row sitting later in the same file could silently
+    block a genuinely newer Closed status from ever clearing the tracker.
+    """
+    clock(monkeypatch,day=26,hour=10)
+    enter(client,"S1")
+    initial=details("P-CLOSE","SCRUB0011","Parts Pending")
+    initial["Update Date / Time"]="10/24/2026 08:00 AM"
+    assert upload_with_asset_alias(client,items=[initial]).status_code==200
+    assert client.get("/api/assets/status").json()["awaiting_parts"]==[
+        {"asset":"SCRUB0011","wo_number":"P-CLOSE"}]
+    closed=dict(initial,**{"WO Status":"Closed",
+                            "Update Date / Time":"10/26/2026 09:00 AM"})
+    # Scanned AFTER the real closure, with an OLDER timestamp and on a
+    # totally different asset -- must never borrow its date for P-CLOSE.
+    unrelated=details("P-UNRELATED","BAGGER0099","In Process","11")
+    unrelated["Update Date / Time"]="10/20/2026 05:00 AM"
+    assert upload_with_asset_alias(
+        client,items=[closed,unrelated]).status_code==200
+    assert client.get("/api/assets/status").json()["awaiting_parts"]==[]
