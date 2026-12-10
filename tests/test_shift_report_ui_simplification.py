@@ -100,3 +100,19 @@ def test_pm_needing_completion_workspace_renders_five_column_table(client, monke
         assert heading in script
     assert "needed.rows.map((r,i)" in script
     assert "needed.count||0" in script
+
+
+def test_breakdown_tab_shows_live_active_count_without_requiring_a_click(client, monkeypatch):
+    """Every other tab (Shift Happenings, PMs, Vendors, RO) shows a live
+    count badge in its own label so a tech can spot work waiting without
+    clicking in first. Breakdown / OOS previously had none, so an active
+    breakdown could sit unresolved with nothing on screen pointing at it.
+    """
+    clock(monkeypatch, day=26, hour=10)
+    enter(client, "S1")
+    script = client.get("/shift-report.html").text
+    assert 'id="breakdown-tab-count"' in script
+    # Driven by the real active-breakdown count, not the confirmed-returns
+    # metric card -- those are different numbers answering different
+    # questions ("what's still open" vs. "what came back this shift").
+    assert "assetStatus.active_breakdowns.length" in script
